@@ -269,3 +269,137 @@ ax.spines[["top", "right"]].set_visible(False)
 plt.tight_layout()
 plt.savefig("outputs/forecast_vs_actual_bar.png", dpi=150)
 plt.show()
+
+
+
+# %% Step 15: Forecast FY2026 using FY2021–2025 data
+
+# Use all 20 historical quarters
+train_2026 = df.copy()
+
+# Forecast each product category
+forecast_2026 = pd.DataFrame({
+    "fiscal_year": [2026] * 4,
+    "quarter": ["Q1", "Q2", "Q3", "Q4"]
+})
+
+for category in CATS:
+    historical = train_2026[category].to_numpy(dtype=float)
+
+    predictions = seasonal_naive_growth(historical, 4)
+
+    forecast_2026[category] = predictions.round(2)
+
+# Add the category forecasts to get total revenue
+forecast_2026["total"] = forecast_2026[CATS].sum(axis=1)
+
+# Save forecast results
+forecast_2026.to_csv(
+    "outputs/apple_2026_forecast.csv",
+    index=False
+)
+
+print("\nApple FY2026 Revenue Forecast (USD millions):")
+print(forecast_2026.to_string(index=False))
+
+
+
+
+# %% Step 16: Compare FY2026 forecast with actual revenue
+
+# Load Apple's actual FY2026 revenue
+actual_2026 = pd.read_csv(
+    "data/apple_quarterly_revenue_2026_actual.csv"
+)
+
+# Combine predictions and actual results
+comparison_2026 = forecast_2026.merge(
+    actual_2026,
+    on=["fiscal_year", "quarter"],
+    suffixes=("_forecast", "_actual"),
+    validate="one_to_one"
+)
+
+# Calculate total revenue differences
+comparison_2026["variance"] = (
+    comparison_2026["total_actual"]
+    - comparison_2026["total_forecast"]
+)
+
+comparison_2026["variance_pct"] = (
+    comparison_2026["variance"]
+    / comparison_2026["total_forecast"]
+) * 100
+
+# Display results
+print("\nFY2026 Forecast vs Actual (USD millions):")
+
+print(comparison_2026[
+    ["quarter", "total_forecast", "total_actual",
+     "variance", "variance_pct"]
+].round(2).to_string(index=False))
+
+# Save comparison
+comparison_2026.to_csv(
+    "outputs/2026_comparison.csv",
+    index=False
+)
+
+
+
+
+# %% Step 17: FY2026 variance by product category
+
+# Calculate annual forecasts and actual revenue
+category_results = []
+
+for category in CATS:
+    predicted = comparison_2026[f"{category}_forecast"].sum()
+    actual = comparison_2026[f"{category}_actual"].sum()
+
+    difference = actual - predicted
+    variance_pct = (difference / predicted) * 100
+
+    category_results.append({
+        "category": category,
+        "forecast": predicted,
+        "actual": actual,
+        "variance": difference,
+        "variance_pct": variance_pct
+    })
+
+category_results = pd.DataFrame(category_results)
+
+# Print results in USD billions
+print("\nFY2026 Revenue Variance by Category (USD billions):")
+
+display_results = category_results.copy()
+
+for col in ["forecast", "actual", "variance"]:
+    display_results[col] = display_results[col] / 1000
+
+print(display_results.round(2).to_string(index=False))
+
+# Save results
+category_results.to_csv(
+    "outputs/2026_category_variance.csv",
+    index=False
+)
+
+# Create a bar chart showing revenue differences
+plt.figure(figsize=(10, 6))
+
+plt.bar(
+    category_results["category"],
+    category_results["variance"] / 1000
+)
+
+plt.axhline(0, color="black", linewidth=0.8)
+
+plt.title("Apple FY2026: Actual Revenue Minus Forecast")
+plt.xlabel("Product Category")
+plt.ylabel("Revenue Difference (USD billions)")
+
+plt.tight_layout()
+plt.savefig("outputs/2026_category_variance.png", dpi=150)
+plt.show()
