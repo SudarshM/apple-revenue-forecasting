@@ -403,3 +403,225 @@ plt.ylabel("Revenue Difference (USD billions)")
 plt.tight_layout()
 plt.savefig("outputs/2026_category_variance.png", dpi=150)
 plt.show()
+
+
+
+
+# %% Step 18: FY2026 scenario analysis
+
+iphone_2025 = df.loc[
+    df["fiscal_year"] == 2025, "iphone"
+].sum()
+
+base_iphone = forecast_2026["iphone"].sum()
+base_total = forecast_2026["total"].sum()
+
+other_revenue = base_total - base_iphone
+
+base_growth = (base_iphone / iphone_2025 - 1) * 100
+
+scenarios = pd.DataFrame({
+    "scenario": ["Downside", "Base Case", "Upside"],
+    "iphone_growth_pct": [0, base_growth, 15]
+})
+
+scenarios["iphone_revenue"] = iphone_2025 * (
+    1 + scenarios["iphone_growth_pct"] / 100
+)
+
+scenarios["total_revenue"] = (
+    scenarios["iphone_revenue"] + other_revenue
+)
+
+scenarios["change_vs_base"] = (
+    scenarios["total_revenue"] - base_total
+)
+
+print("\nFY2026 Scenario Analysis (USD millions):")
+print(scenarios.round(2).to_string(index=False))
+
+scenarios.to_csv(
+    "outputs/2026_scenario_analysis.csv",
+    index=False
+)
+
+# Scenario comparison chart
+fig, ax = plt.subplots(figsize=(9, 5))
+
+bars = ax.bar(
+    scenarios["scenario"],
+    scenarios["total_revenue"] / 1000,
+    color=["indianred", "gray", "seagreen"]
+)
+
+ax.bar_label(bars, fmt="$%.1fB", padding=4)
+ax.set_title("Apple FY2026 Revenue Scenarios")
+ax.set_ylabel("Total Revenue (USD billions)")
+ax.set_ylim(0, scenarios["total_revenue"].max() / 1000 * 1.15)
+
+plt.tight_layout()
+plt.savefig("outputs/2026_scenario_analysis.png", dpi=150)
+plt.show()
+
+
+
+
+# %% Step 19: Illustrative cash impact of revenue scenarios
+
+cash_collection_rate = 0.90
+cash_cost_rate = 0.60
+inventory_investment_rate = 0.10
+
+cash_scenarios = scenarios.copy()
+
+cash_scenarios["cash_collections_change"] = (
+    cash_scenarios["change_vs_base"]
+    * cash_collection_rate
+)
+
+cash_scenarios["cash_cost_change"] = (
+    cash_scenarios["change_vs_base"]
+    * cash_cost_rate
+)
+
+cash_scenarios["inventory_investment_change"] = (
+    cash_scenarios["change_vs_base"]
+    * inventory_investment_rate
+)
+
+cash_scenarios["estimated_net_cash_impact"] = (
+    cash_scenarios["cash_collections_change"]
+    - cash_scenarios["cash_cost_change"]
+    - cash_scenarios["inventory_investment_change"]
+)
+
+print("\nIllustrative Cash Impact (USD millions):")
+
+print(cash_scenarios[
+    ["scenario", "change_vs_base",
+     "cash_collections_change", "cash_cost_change",
+     "inventory_investment_change",
+     "estimated_net_cash_impact"]
+].round(2).to_string(index=False))
+
+cash_scenarios.to_csv(
+    "outputs/2026_cash_scenarios.csv",
+    index=False
+)
+
+
+
+
+# %% Step 20: Final presentation visuals
+
+# Chart 1: FY2026 forecast vs actual
+
+x = np.arange(4)
+w = 0.35
+
+fig, ax = plt.subplots(figsize=(10, 6))
+
+ax.bar(
+    x - w/2,
+    comparison_2026["total_forecast"] / 1000,
+    w, label="Forecast", color="tab:red"
+)
+
+ax.bar(
+    x + w/2,
+    comparison_2026["total_actual"] / 1000,
+    w, label="Actual", color="black"
+)
+
+for i in range(4):
+    pct = comparison_2026["variance_pct"].iloc[i]
+
+    height = max(
+        comparison_2026["total_forecast"].iloc[i],
+        comparison_2026["total_actual"].iloc[i]
+    ) / 1000
+
+    ax.text(
+        x[i], height + 2, f"{pct:+.1f}%",
+        ha="center", fontweight="bold"
+    )
+
+ax.set_xticks(x)
+ax.set_xticklabels(comparison_2026["quarter"])
+ax.set_title("Apple FY2026: Forecast vs Actual Revenue")
+ax.set_ylabel("Revenue (USD billions)")
+ax.set_ylim(
+    0, comparison_2026["total_actual"].max() / 1000 * 1.15
+)
+ax.legend()
+
+plt.tight_layout()
+plt.savefig("outputs/2026_forecast_vs_actual.png", dpi=150)
+plt.close()
+
+
+# Chart 2: Model accuracy comparison
+
+model_errors = scores.loc[
+    "total_bottom_up", "MAPE_%"
+].sort_values()
+
+model_names = {
+    "naive": "Naive",
+    "seasonal_naive": "Seasonal Naive",
+    "seasonal_naive_growth": "Seasonal Naive + Growth",
+    "holt_winters": "Holt-Winters",
+    "holt_winters_damped": "Damped Holt-Winters"
+}
+
+fig, ax = plt.subplots(figsize=(10, 5))
+
+colors = [
+    "seagreen" if model == "seasonal_naive_growth"
+    else "lightgray"
+    for model in model_errors.index
+]
+
+bars = ax.barh(
+    [model_names.get(m, m) for m in model_errors.index],
+    model_errors.values,
+    color=colors
+)
+
+ax.bar_label(bars, fmt="%.2f%%", padding=4)
+ax.invert_yaxis()
+ax.set_xlim(0, model_errors.max() * 1.2)
+ax.set_title("FY2025 Forecasting Model Accuracy")
+ax.set_xlabel("MAPE (%) - Lower is Better")
+
+plt.tight_layout()
+plt.savefig("outputs/model_accuracy_comparison.png", dpi=150)
+plt.close()
+
+
+# Chart 3: Estimated cash impact
+
+fig, ax = plt.subplots(figsize=(9, 5))
+
+cash_values = (
+    cash_scenarios["estimated_net_cash_impact"] / 1000
+)
+
+bars = ax.bar(
+    cash_scenarios["scenario"],
+    cash_values,
+    color=["indianred", "gray", "seagreen"]
+)
+
+ax.bar_label(bars, fmt="%+.2fB", padding=4)
+ax.axhline(0, color="black", linewidth=0.8)
+
+ax.set_title("Illustrative Cash Impact vs Base Case")
+ax.set_ylabel("Estimated Cash Impact (USD billions)")
+ax.margins(y=0.2)
+
+plt.tight_layout()
+plt.savefig("outputs/2026_cash_impact.png", dpi=150)
+plt.show()
+
+print("\nFinal presentation charts saved successfully.")
